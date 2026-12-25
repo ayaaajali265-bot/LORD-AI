@@ -1,0 +1,223 @@
+name: Patch and Sign APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct HTTPS URL to input APK"
+        required: true
+        type: string
+      new_app_name:
+        description: "Optional new app name"
+        required: false
+        type: string
+        default: ""
+      new_package_name:
+        description: "Optional new package name (e.g. com.lord.patched)"
+        required: false
+        type: string
+        default: ""
+      find_text:
+        description: "Optional text to find in strings.xml or smali"
+        required: false
+        type: string
+        default: ""
+      replace_text:
+        description: "Optional replacement text"
+        required: false
+        type: string
+        default: ""
+      release_tag:
+        description: "Optional GitHub Release tag"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  patch-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work tools
+          curl -fsSL "https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool" -o tools/apktool
+          curl -fsSL "https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.9.3.jar" -o tools/apktool.jar
+          chmod +x tools/apktool
+          echo "$PWD/tools" >> "$GITHUB_PATH"
+
+      - name: Download input APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_URL="${{ inputs.apk_url }}"
+          if [[ ! "$APK_URL" =~ ^https:// ]]; then
+            echo "ERROR: apk_url must start with https://"
+            exit 1
+          fi
+          curl -fsSL "$APK_URL" -o work/input.apk
+          test -s work/input.apk
+
+      - name: Decompile APK with apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          apktool d -f work/input.apk -o work/decoded
+
+      - name: Apply modifications
+        shell: python3
+        env:
+          INPUT_NEW_APP_NAME: ${{ inputs.new_app_name }}
+          INPUT_NEW_PACKAGE_NAME: ${{ inputs.new_package_name }}
+          INPUT_FIND_TEXT: ${{ inputs.find_text }}
+          INPUT_REPLACE_TEXT: ${{ inputs.replace_text }}
+        run: |
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+
+          decoded_dir = "work/decoded"
+          new_app_name = os.environ.get("INPUT_NEW_APP_NAME", "").strip()
+          new_pkg = os.environ.get("INPUT_NEW_PACKAGE_NAME", "").strip()
+          find_text = os.environ.get("INPUT_FIND_TEXT", "")
+          replace_text = os.environ.get("INPUT_REPLACE_TEXT", "")
+
+          if new_app_name:
+              strings_path = os.path.join(decoded_dir, "res", "values", "strings.xml")
+              if os.path.exists(strings_path):
+                  tree = ET.parse(strings_path)
+                  root = tree.getroot()
+                  updated = False
+                  for elem in root.findall("string"):
+                      if elem.get("name") == "app_name":
+                          elem.text = new_app_name
+                          updated = True
+                  if not updated:
+                      s = ET.SubElement(root, "string", name="app_name")
+                      s.text = new_app_name
+                  tree.write(strings_path, encoding="utf-8", xml_declaration=True)
+
+          if new_pkg:
+              if not re.match(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", new_pkg):
+                  raise ValueError(f"Invalid new_package_name: {new_pkg}")
+
+              manifest_path = os.path.join(decoded_dir, "AndroidManifest.xml")
+              with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
+                  manifest = f.read()
+              m = re.search(r'package="([^"]+)"', manifest)
+              old_pkg = m.group(1) if m else ""
+              if old_pkg:
+                  manifest = manifest.replace(f'package="{old_pkg}"', f'package="{new_pkg}"', 1)
+                  with open(manifest_path, "w", encoding="utf-8") as f:
+                      f.write(manifest)
+
+                  for root_dir, _, files in os.walk(decoded_dir):
+                      for fn in files:
+                          if fn == "AndroidManifest.xml" or fn.endswith(".smali"):
+                              fp = os.path.join(root_dir, fn)
+                              with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                                  content = f.read()
+                              if old_pkg in content:
+                                  content = content.replace(old_pkg, new_pkg)
+                                  with open(fp, "w", encoding="utf-8") as f:
+                                      f.write(content)
+
+              apktool_yml = os.path.join(decoded_dir, "apktool.yml")
+              if os.path.exists(apktool_yml):
+                  with open(apktool_yml, "r", encoding="utf-8", errors="ignore") as f:
+                      yml = f.read()
+                  yml = re.sub(r"(renameManifestPackage:\s*).*", rf"\g<1>{new_pkg}", yml)
+                  with open(apktool_yml, "w", encoding="utf-8") as f:
+                      f.write(yml)
+
+          if find_text:
+              for root_dir, _, files in os.walk(decoded_dir):
+                  for fn in files:
+                      if fn.endswith((".xml", ".smali")):
+                          fp = os.path.join(root_dir, fn)
+                          with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                              content = f.read()
+                          if find_text in content:
+                              content = content.replace(find_text, replace_text)
+                              with open(fp, "w", encoding="utf-8") as f:
+                                  f.write(content)
+
+          print("Modifications applied successfully.")
+
+      - name: Rebuild APK with apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apktool b work/decoded -o work/unsigned.apk
+
+      - name: Align and Sign APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          "$ZIPALIGN" -p -f 4 work/unsigned.apk work/aligned.apk
+
+          if [[ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" && -n "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" && -n "${{ secrets.ANDROID_KEY_ALIAS }}" ]]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > work/release.keystore
+            "$APKSIGNER" sign \
+              --ks work/release.keystore \
+              --ks-pass "pass:${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
+              --ks-key-alias "${{ secrets.ANDROID_KEY_ALIAS }}" \
+              --out dist/patched-signed.apk \
+              work/aligned.apk
+          else
+            keytool -genkeypair -v \
+              -keystore work/debug.keystore \
+              -storepass android \
+              -alias lorddebug \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=LordPatcher,OU=Dev,O=CyderLord,L=Baghdad,S=Baghdad,C=IQ"
+            "$APKSIGNER" sign \
+              --ks work/debug.keystore \
+              --ks-pass pass:android \
+              --ks-key-alias lorddebug \
+              --key-pass pass:android \
+              --out dist/patched-signed.apk \
+              work/aligned.apk
+          fi
+
+          "$APKSIGNER" verify --print-certs dist/patched-signed.apk
+
+      - name: Upload Patched APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lord-patched-apk
+          path: dist/patched-signed.apk
+          if-no-files-failed: error
+
+      - name: Publish to GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "Patched APK (${{ inputs.release_tag }})"
+          files: dist/patched-signed.apk
