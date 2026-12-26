@@ -1,0 +1,180 @@
+name: Build WKWebView IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Application name"
+        required: false
+        default: "LordApp"
+        type: string
+      bundle_id:
+        description: "iOS Bundle Identifier"
+        required: false
+        default: "com.lord.webviewapp"
+        type: string
+      site_url:
+        description: "WebView URL"
+        required: false
+        default: ""
+        type: string
+      release_tag:
+        description: "Release tag"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate inputs
+        id: validate
+        run: |
+          URL="${{ inputs.site_url }}"
+          if [ -z "$URL" ]; then
+            echo "site_url is required"
+            exit 1
+          fi
+          BUNDLE="${{ inputs.bundle_id }}"
+          if ! echo "$BUNDLE" | grep -Eq '^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+$'; then
+            BUNDLE="com.lord.webviewapp"
+          fi
+          SAFE_NAME=$(echo "${{ inputs.app_name }}" | tr -cd 'A-Za-z0-9_-')
+          if [ -z "$SAFE_NAME" ]; then
+            SAFE_NAME="LordApp"
+          fi
+          echo "bundle=$BUNDLE" >> "$GITHUB_OUTPUT"
+          echo "safe_name=$SAFE_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Create Xcode WKWebView project
+        run: |
+          PROJ_DIR="$RUNNER_TEMP/LordIPA"
+          BUNDLE="${{ steps.validate.outputs.bundle }}"
+          SAFE_NAME="${{ steps.validate.outputs.safe_name }}"
+          APP_NAME=$(echo "${{ inputs.app_name }}" | sed 's/"/\\"/g')
+          SITE_URL=$(echo "${{ inputs.site_url }}" | sed 's/"/\\"/g')
+
+          mkdir -p "$PROJ_DIR/LordIPA"
+
+          cat <<EOF > "$PROJ_DIR/project.yml"
+          name: LordIPA
+          options:
+            bundleIdPrefix: com.lord
+            deploymentTarget:
+              iOS: "15.0"
+          targets:
+            LordIPA:
+              type: application
+              platform: iOS
+              sources:
+                - path: LordIPA
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: "$BUNDLE"
+                  PRODUCT_NAME: "$SAFE_NAME"
+                  INFOPLIST_KEY_CFBundleDisplayName: "$APP_NAME"
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_NSAppTransportSecurity:
+                    NSAllowsArbitraryLoads: YES
+                  CODE_SIGN_STYLE: Manual
+                  CODE_SIGNING_ALLOWED: NO
+                  CODE_SIGNING_REQUIRED: NO
+          EOF
+
+          cat <<EOF > "$PROJ_DIR/LordIPA/AppDelegate.swift"
+          import UIKit
+          import WebKit
+
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+
+            func application(
+              _ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+            ) -> Bool {
+              let win = UIWindow(frame: UIScreen.main.bounds)
+              let vc = WebViewController()
+              win.rootViewController = vc
+              win.makeKeyAndVisible()
+              self.window = win
+              return true
+            }
+          }
+
+          class WebViewController: UIViewController, WKNavigationDelegate {
+            private var webView: WKWebView!
+            private let targetURL = "$SITE_URL"
+
+            override func viewDidLoad() {
+              super.viewDidLoad()
+              view.backgroundColor = .systemBackground
+
+              let config = WKWebViewConfiguration()
+              config.allowsInlineMediaPlayback = true
+
+              webView = WKWebView(frame: view.bounds, configuration: config)
+              webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+              webView.navigationDelegate = self
+              view.addSubview(webView)
+
+              if let url = URL(string: targetURL) {
+                webView.load(URLRequest(url: url))
+              }
+            }
+          }
+          EOF
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          cd "$PROJ_DIR"
+          xcodegen generate
+
+      - name: Build unsigned IPA archive
+        run: |
+          PROJ_DIR="$RUNNER_TEMP/LordIPA"
+          SAFE_NAME="${{ steps.validate.outputs.safe_name }}"
+          OUT_DIR="$RUNNER_TEMP/ipa_out"
+          mkdir -p "$OUT_DIR"
+
+          xcodebuild \
+            -project "$PROJ_DIR/LordIPA.xcodeproj" \
+            -scheme LordIPA \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PROJ_DIR/LordIPA.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            archive
+
+          APP_PATH="$PROJ_DIR/LordIPA.xcarchive/Products/Applications/${SAFE_NAME}.app"
+          if [ ! -d "$APP_PATH" ]; then
+            APP_PATH=$(find "$PROJ_DIR/LordIPA.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
+          fi
+
+          mkdir -p "$PROJ_DIR/Payload"
+          cp -R "$APP_PATH" "$PROJ_DIR/Payload/"
+          cd "$PROJ_DIR"
+          zip -qry "$OUT_DIR/${SAFE_NAME}-unsigned.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-release
+          path: ${{ runner.temp }}/ipa_out/*.ipa
+
+      - name: Publish GitHub Release (if release_tag set)
+        if: inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          files: ${{ runner.temp }}/ipa_out/*.ipa
