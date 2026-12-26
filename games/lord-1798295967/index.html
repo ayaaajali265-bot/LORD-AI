@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>لعبة دريفت ريسنج المحترفة</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body { 
+            background: #1a1a2e; 
+            overflow: hidden; 
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            touch-action: none; /* منع التكبير باللمس */
+        }
+        canvas { display: block; margin: 0 auto; background: #0f0f1a; }
+        
+        #ui-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        
+        .hud {
+            padding: 20px;
+            color: #fff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            display: flex; justify-content: space-between;
+        }
+        
+        .stat-box {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 20px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+        }
+        
+        .stat-label { font-size: 12px; color: #aaa; display: block; }
+        .stat-value { font-size: 24px; font-weight: bold; color: #00ffaa; }
+        
+        #nitro-bar-container {
+            position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+            width: 200px; height: 10px; background: rgba(0,0,0,0.5);
+            border-radius: 5px; overflow: hidden; display: none;
+        }
+        #nitro-bar {
+            width: 100%; height: 100%; background: linear-gradient(90deg, #00ffaa, #0088ff);
+            transition: width 0.1s;
+        }
+
+        .controls {
+            position: fixed; bottom: 20px; left: 0; width: 100%;
+            display: flex; justify-content: space-between; padding: 0 20px;
+            pointer-events: auto;
+        }
+        
+        .btn-group { display: flex; gap: 15px; }
+        
+        .control-btn {
+            width: 60px; height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            color: #fff; font-size: 24px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.1s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .control-btn:active, .control-btn.active { 
+            background: rgba(0, 255, 170, 0.4); 
+            border-color: #00ffaa;
+            transform: scale(0.95);
+        }
+        
+        .btn-nitro { background: rgba(0, 136, 255, 0.2); border-color: #0088ff; }
+        .btn-nitro:active { background: rgba(0, 136, 255, 0.6); }
+
+        #game-over {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: none; flex-direction: column;
+            align-items: center; justify-content: center;
+            pointer-events: auto;
+            z-index: 100;
+        }
+        
+        #game-over h1 { color: #ff4444; font-size: 48px; margin-bottom: 20px; }
+        #game-over p { color: #fff; font-size: 24px; margin-bottom: 30px; }
+        #restart-btn {
+            padding: 15px 40px; font-size: 20px;
+            background: #00ffaa; color: #000; border: none;
+            border-radius: 30px; cursor: pointer; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="hud">
+            <div class="stat-box">
+                <span class="stat-label">النقاط</span>
+                <span class="stat-value" id="score">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">السرعة</span>
+                <span class="stat-value" id="speed">0</span>
+            </div>
+        </div>
+        
+        <div id="nitro-bar-container">
+            <div id="nitro-bar"></div>
+        </div>
+
+        <div class="controls">
+            <div class="btn-group">
+                <div class="control-btn" id="btn-left">←</div>
+                <div class="control-btn" id="btn-right">→</div>
+            </div>
+            <div class="btn-group">
+                <div class="control-btn btn-nitro" id="btn-nitro">N</div>
+                <div class="control-btn" id="btn-brake">H</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over">
+        <h1>انتهت اللعبة!</h1>
+        <p>النقاط النهائية: <span id="final-score">0</span></p>
+        <button id="restart-btn">إعادة اللعب</button>
+    </div>
+
+    <script>
+        // ===== إعدادات اللعبة =====
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // ضبط حجم الكانفاس لملء الشاشة
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // ===== حالة اللعبة =====
+        const state = {
+            score: 0,
+            speed: 0,
+            maxSpeed: 15,
+            nitro: 100,
+            isNitroActive: false,
+            isBraking: false,
+            gameOver: false,
+            frame: 0
+        };
+
+        // ===== السيارة =====
+        const car = {
+            x: 0,
+            y: 0,
+            width: 50,
+            height: 90,
+            lane: 1, // 0: يسار، 1: وسط، 2: يمين
+            targetX: 0,
+            color: '#ff4444',
+            driftAngle: 0
+        };
+
+        // ===== العوائق =====
+        let obstacles = [];
+        const lanes = [0.25, 0.5, 0.75]; // مواقع المسارات كنسبة من العرض
+
+        // ===== الجسيمات =====
+        let particles = [];
+
+        // ===== التحكم =====
+        const keys = { left: false, right: false, nitro: false, brake: false };
+
+        // أحداث لوحة المفاتيح
+        document.addEventListener('keydown', (e) => {
+            if (state.gameOver && e.key === 'Enter') restartGame();
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+            if (e.key === ' ' || e.key === 'n') keys.nitro = true;
+            if (e.key === 'Shift' || e.key === 'h') keys.brake = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+            if (e.key === ' ' || e.key === 'n') keys.nitro = false;
+            if (e.key === 'Shift' || e.key === 'h') keys.brake = false;
+        });
+
+        // أحداث اللمس
+        const setupTouch = (id, key) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; btn.classList.add('active'); });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; btn.classList.remove('active'); });
+            btn.addEventListener('mousedown', () => keys[key] = true);
+            btn.addEventListener('mouseup', () => keys[key] = false);
+            btn.addEventListener('mouseleave', () => keys[key] = false);
+        };
+
+        setupTouch('btn-left', 'left');
+        setupTouch('btn-right', 'right');
+        setupTouch('btn-nitro', 'nitro');
+        setupTouch('btn-brake', 'brake');
+
+        // ===== دوال المساعدة =====
+        function getRandomLane() {
+            return Math.floor(Math.random() * 3);
+        }
+
+        function createParticle(x, y, color, speedX, speedY) {
+            particles.push({
+                x, y, color, 
+                vx: speedX, vy: speedY, 
+                life: 1.0, 
+                decay: 0.05
+            });
+        }
+
+        // ===== المنطق الرئيسي =====
+        function update() {
+            if (state.gameOver) return;
+
+            // 1. حركة السيارة
+            if (keys.left && car.lane > 0) {
+                car.lane--;
+                // تأثير درافت بسيط عند تغيير المسار
+                if (state.speed > 5) {
+                    createParticle(car.x, car.y + car.height/2, '#ffaa00', -2, 2);
+                }
+            }
+            if (keys.right && car.lane < 2) {
+                car.lane++;
+                if (state.speed > 5) {
+                    createParticle(car.x, car.y + car.height/2, '#ffaa00', 2, 2);
+                }
+            }
+
+            // حساب الموقع المستهدف بناءً على المسار
+            const targetX = canvas.width * lanes[car.lane];
+            car.x += (targetX - car.x) * 0.2; // حركة ناعمة
+
+            // 2. السرعة والنيترو
+            let targetSpeed = 5; // السرعة الأساسية
+            
+            if (keys.nitro && state.nitro > 0) {
+                state.isNitroActive = true;
+                targetSpeed = 12;
+                state.nitro -= 0.5;
+                // جسيمات النيترو
+                if (Math.random() > 0.5) {
+                    createParticle(car.x, car.y + car.height, '#00ffff', (Math.random()-0.5)*2, 2 + Math.random()*2);
+                }
+            } else {
+                state.isNitroActive = false;
+                state.nitro = Math.min(100, state.nitro + 0.1);
+            }
+
+            if (keys.brake) {
+                state.isBraking = true;
+                targetSpeed = 2;
+                // جسيمات الدريفت
+                if (Math.random() > 0.3) {
+                    createParticle(car.x - 15, car.y + car.height, '#ffaa00', -1, 1);
+                    createParticle(car.x + 15, car.y + car.height, '#ffaa00', 1, 1);
+                }
+            } else {
+                state.isBraking = false;
+            }
+
+            // تسارع وتباطؤ ناعم
+            if (state.speed < targetSpeed) state.speed += 0.2;
+            if (state.speed > targetSpeed) state.speed -= 0.5;
+
+            // 3. إدارة العوائق
+            if (Math.random() < 0.02 + (state.speed * 0.001)) { // زيادة الصعوبة مع السرعة
+                const obsLane = getRandomLane();
+                // منع ظهور عائق إذا كان هناك عائق قريب جداً في نفس المسار
+                const tooClose = obstacles.some(o => o.lane === obsLane && o.y < 200);
+                if (!tooClose) {
+                    obstacles.push({
+                        lane: obsLane,
+                        x: canvas.width * lanes[obsLane],
+                        y: -100,
+                        width: 50,
+                        height: 90,
+                        color: '#4444ff'
+                    });
+                }
+            }
+
+            // تحريك العوائق
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.y += state.speed; // العوائق تتحرك بسرعة السيارة (محاكاة الحركة)
+
+                // التحقق من التصادم
+                // نستخدم تقارب بسيط للمواقع
+                if (
+                    car.x > obs.x - obs.width/2 - 10 && 
+                    car.x < obs.x + obs.width/2 + 10 &&
+                    car.y > obs.y - obs.height/2 &&
+                    car.y < obs.y + obs.height/2
+                ) {
+                    gameOver();
+                }
+
+                // إزالة العوائق التي خرجت من الشاشة
+                if (obs.y > canvas.height + 100) {
+                    obstacles.splice(i, 1);
+                    state.score += 10; // نقاط لتجاوز عائق
+                }
+            }
+
+            // 4. تحديث النقاط
+            state.score += Math.floor(state.speed / 2);
+
+            // 5. تحديث الجسيمات
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // تحديث الواجهة
+            document.getElementById('score').innerText = state.score;
+            document.getElementById('speed').innerText = Math.floor(state.speed * 10);
+            document.getElementById('nitro-bar-container').style.display = state.isNitroActive || state.nitro < 100 ? 'block' : 'none';
+            document.getElementById('nitro-bar').style.width = state.nitro + '%';
+        }
+
+        function draw() {
+            // مسح الشاشة
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // رسم الطريق
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([40, 40]);
+            ctx.lineDashOffset = -state.frame * state.speed; // حركة الخطوط
+            
+            // رسم خطوط المسارات
+            for (let i = 0; i < 3; i++) {
+                const x = canvas.width * lanes[i];
+                ctx.beginPath();
+                ctx.moveTo(x, -50);
+                ctx.lineTo(x, canvas.height + 50);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            // رسم العوائق
+            obstacles.forEach(obs => {
+                ctx.fillStyle = obs.color;
+                // جسم السيارة
+                ctx.fillRect(obs.x - obs.width/2, obs.y - obs.height/2, obs.width, obs.height);
+                // زجاج
+                ctx.fillStyle = '#222';
+                ctx.fillRect(obs.x - obs.width/2 + 5, obs.y - obs.height/2 + 10, obs.width - 10, 20);
+                // أضواء خلفية
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(obs.x - obs.width/2 + 5, obs.y + obs.height/2 - 10, 10, 5);
+                ctx.fillRect(obs.x + obs.width/2 - 1
+obs.width - 15, 5, 10, 5);
+                // أضواء أمامية
+                ctx.fillStyle = '#ffff00';
+                ctx.fillRect(obs.x - obs.width/2 + 5, obs.y - obs.height/2 + 2, 8, 5);
+                ctx.fillRect(obs.x + obs.width/2 - 13, obs.y - obs.height/2 + 2, 8, 5);
+            });
+
+            // رسم اللاعب
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x - player.width/2, player.y - player.height/2, player.width, player.height);
+            // زجاج اللاعب
+            ctx.fillStyle = '#111';
+            ctx.fillRect(player.x - player.width/2 + 5, player.y - player.height/2 + 10, player.width - 10, 20);
+            // أضواء اللاعب
+            ctx.fillStyle = '#ffff00';
+            ctx.fillRect(player.x - player.width/2 + 5, player.y - player.height/2 + 2, 8, 5);
+            ctx.fillRect(player.x + player.width/2 - 13, player.y - player.height/2 + 2, 8, 5);
+
+            // رسم النيترو
+            if (nitro > 0) {
+                ctx.fillStyle = '#00ffff';
+                ctx.fillRect(player.x - 5, player.y + player.height/2, 10, 20);
+            }
+
+            // رسم الفرامل اليد
+            if (handbrake) {
+                ctx.strokeStyle = '#ff0000';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, player.width/2 + 10, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // عرض النقاط
+            ctx.fillStyle = '#fff';
+            ctx.font = '20px Arial';
+            ctx.fillText('النقاط: ' + score, 10, 30);
+            ctx.fillText('النيترو: ' + nitro, 10, 60);
+        }
+
+        function update() {
+            // حركة اللاعب
+            if (keys['ArrowLeft'] || keys['a']) {
+                player.x -= player.speed;
+            }
+            if (keys['ArrowRight'] || keys['d']) {
+                player.x += player.speed;
+            }
+
+            // حدود الشاشة
+            if (player.x < player.width/2) player.x = player.width/2;
+            if (player.x > canvas.width - player.width/2) player.x = canvas.width - player.width/2;
+
+            // النيترو
+            if (keys[' '] && nitro > 0) {
+                nitro--;
+                player.speed = 10;
+            } else {
+                player.speed = 5;
+            }
+
+            // الفرامل اليد
+            if (keys['ArrowUp'] || keys['w']) {
+                handbrake = true;
+                player.speed *= 0.5;
+            } else {
+                handbrake = false;
+            }
+
+            // تحديث العوائق
+            obstacles.forEach((obs, index) => {
+                obs.y += obs.speed;
+                if (obs.y > canvas.height + 50) {
+                    obstacles.splice(index, 1);
+                    score += 10;
+                }
+            });
+
+            // إنشاء عوائق جديدة
+            if (Math.random() < 0.02) {
+                const lane = Math.floor(Math.random() * 3);
+                const x = canvas.width * lanes[lane];
+                obstacles.push({
+                    x: x,
+                    y: -50,
+                    width: 40,
+                    height: 80,
+                    color: '#ff0000',
+                    speed: 5
+                });
+            }
+
+            // التحقق من التصادم
+            obstacles.forEach(obs => {
+                if (
+                    player.x - player.width/2 < obs.x + obs.width/2 &&
+                    player.x + player.width/2 > obs.x - obs.width/2 &&
+                    player.y - player.height/2 < obs.y + obs.height/2 &&
+                    player.y + player.height/2 > obs.y - obs.height/2
+                ) {
+                    alert('انتهت اللعبة! نقاطك: ' + score);
+                    score = 0;
+                    obstacles = [];
+                }
+            });
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
