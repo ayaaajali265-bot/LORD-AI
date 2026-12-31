@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة صيد الغزلان - زيوني</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #gameCanvas {
+            display: block;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #87CEEB 0%, #90EE90 100%);
+            cursor: crosshair;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            color: #333;
+            font-weight: bold;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 10px 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 5;
+        }
+        #startScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        h1 { margin-top: 0; color: #2c3e50; }
+        p { color: #555; font-size: 18px; }
+        button {
+            padding: 15px 30px;
+            font-size: 20px;
+            cursor: pointer;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background-color: #219150;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui">النقاط: <span id="score">0</span></div>
+
+<div id="startScreen">
+    <h1>لعبة صيد الغزلان</h1>
+    <p>مرحبًا يا زيوني! انقر على الغزلان لاصطيادها.</p>
+    <!-- تم ربط الزر بالدالة startGame -->
+    <button id="startBtn">ابدأ اللعب</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const startScreen = document.getElementById('startScreen');
+    const startBtn = document.getElementById('startBtn');
+
+    // ضبط حجم الشاشة
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let score = 0;
+    let gameRunning = false;
+    let deer = null;
+    let animationId;
+
+    // كلاس الغزال
+    class Deer {
+        constructor() {
+            this.size = 50;
+            this.x = Math.random() * (canvas.width - this.size);
+            this.y = Math.random() * (canvas.height - this.size);
+            this.speedX = (Math.random() - 0.5) * 4; // سرعة عشوائية أفقية
+            this.speedY = (Math.random() - 0.5) * 4; // سرعة عشوائية عمودية
+            this.color = '#8B4513'; // لون بني
+        }
+
+        update() {
+            // تحريك الغزال
+            this.x += this.speedX;
+            this.y += this.speedY;
+
+            // الارتداد عن الحواف
+            if (this.x <= 0 || this.x + this.size >= canvas.width) {
+                this.speedX *= -1;
+            }
+            if (this.y <= 0 || this.y + this.size >= canvas.height) {
+                this.speedY *= -1;
+            }
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            // رسم جسم الغزال (مربع بسيط للتوضيح)
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            
+            // رسم عيون الغزال
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(this.x + 10, this.y + 10, 5, 0, Math.PI * 2);
+            ctx.arc(this.x + 40, this.y + 10, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(this.x + 10, this.y + 10, 2, 0, Math.PI * 2);
+            ctx.arc(this.x + 40, this.y + 10, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        isClicked(mx, my) {
+            return mx >= this.x && mx <= this.x + this.size &&
+                   my >= this.y && my <= this.y + this.size;
+        }
+    }
+
+    // دالة بدء اللعبة (تم إصلاحها)
+    function startGame() {
+        score = 0;
+        scoreElement.innerText = score;
+        startScreen.style.display = 'none';
+        gameRunning = true;
+        
+        // إنشاء غزال جديد
+        deer = new Deer();
+        
+        // بدء حلقة اللعبة
+        gameLoop();
+    }
+
+    function gameLoop() {
+        if (!gameRunning) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (deer) {
+            deer.update();
+            deer.draw();
+        }
+
+        animationId = requestAnimationFrame(gameLoop);
+    }
+
+    // التعامل مع النقر
+    canvas.addEventListener('mousedown', (e) => {
+        if (!gameRunning) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        if (deer && deer.isClicked(mouseX, mouseY)) {
+            score++;
+            scoreElement.innerText = score;
+            
+            // إنشاء غزال جديد عند الإصابة
+            deer = new Deer();
+            
+            // تأثير بصري بسيط (تغيير لون الخلفية لحظياً)
+            canvas.style.backgroundColor = '#FFD700';
+            setTimeout(() => {
+                canvas.style.backgroundColor = ''; // العودة للتدرج الطبيعي
+            }, 100);
+        }
+    });
+
+    // تشغيل زر البدء
+    startBtn.addEventListener('click', startGame);
+
+</script>
+</body>
+</html>
