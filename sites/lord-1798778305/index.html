@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مدرسة الصدرين الإعدادية - البوابة التعليمية</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --accent-color: #e74c3c;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --sidebar-width: 250px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--primary-color);
+            color: white;
+            padding: 20px;
+            position: fixed;
+            height: 100%;
+            overflow-y: auto;
+            right: 0;
+            top: 0;
+        }
+
+        .sidebar h2 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 1.5rem;
+            border-bottom: 2px solid var(--secondary-color);
+            padding-bottom: 10px;
+        }
+
+        .nav-btn {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            background: none;
+            border: none;
+            color: white;
+            text-align: right;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: 0.3s;
+            border-radius: 5px;
+        }
+
+        .nav-btn:hover, .nav-btn.active {
+            background-color: var(--secondary-color);
+            padding-right: 20px;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-right: var(--sidebar-width);
+            width: calc(100% - var(--sidebar-width));
+            padding: 40px;
+        }
+
+        header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .hero-section {
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            padding: 40px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .section-title {
+            color: var(--primary-color);
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: transform 0.3s;
+            border-top: 4px solid var(--secondary-color);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .card h3 {
+            margin-bottom: 10px;
+            color: var(--primary-color);
+        }
+
+        .card p {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 15px;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 8px 15px;
+            background-color: var(--secondary-color);
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+
+        .btn:hover {
+            background-color: #2980b9;
+        }
+
+        /* Specific Colors for Sections */
+        .science { border-color: #27ae60; }
+        .history { border-color: #e74c3c; }
+        .morals { border-color: #f1c40f; }
+        .lang { border-color: #9b59b6; }
+
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            .main-content {
+                margin-right: 0;
+                width: 100%;
+            }
+            .nav-btn {
+                width: 45%;
+                margin: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+        <h2>مدرسة الصدرين</h2>
+        <button class="nav-btn active" onclick="showSection('home')">🏠 الرئيسية</button>
+        <button class="nav-btn" onclick="showSection('science')">🧪 العلوم (كيمياء/فيزياء/أحياء)</button>
+        <button class="nav-btn" onclick="showSection('history')">📜 جرائم حزب البعث</button>
+        <button class="nav-btn" onclick="showSection('morals')">🕌 السلامية والفضيلة</button>
+        <button class="nav-btn" onclick="showSection('languages')">🌍 اللغات (عربي/إنجليزي/كردي)</button>
+        <button class="nav-btn" onclick="showSection('tech')">💻 الحاسوب والجيولوجيا</button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content" id="content-area">
+        
+        <!-- Home Section -->
+        <div id="home" class="section">
+            <header>
+                <div>
+                    <h1>مرحباً بك في مدرسة الصدرين الإعدادية</h1>
+                    <p>الصف الرابع الإعدادي - المنصة التعليمية المتكاملة</p>
+                </div>
+                <div>
+                    <span style="font-size: 3rem;">🎓</span>
+                </div>
+            </header>
+
+            <div class="hero-section">
+                <h2>بداية جديدة للتعلم</h2>
+                <p>منصة تعليمية شاملة تجمع بين العلوم، التاريخ، القيم، واللغات في مكان واحد.</p>
+            </div>
+
+            <h2 class="section-title">آخر الأخبار والإعلانات</h2>
+            <div class="grid-container">
+                <div class="card">
+                    <h3>اختبار الكيمياء القادم</h3>
+                    <p>موعد الاختبار النهائي للكيمياء يوم الخميس القادم.</p>
+                    <a href="#" class="btn">تفاصيل أكثر</a>
+                </div>
+                <div class="card">
+                    <h3>زيارة متحف الجيولوجيا</h3>
+                    <p>رحلة ميدانية لدراسة الصخور والتكوينات الأرضية.</p>
+                    <a href="#" class="btn">التسجيل</a>
+                </div>
+                <div class="card">
+                    <h3>مسابقة اللغة الكردية</h3>
+                    <p>شارك في مسابقة القراءة والفهم باللغة الكردية.</p>
+                    <a href="#" class="btn">سجل الآن</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Science Section -->
+        <div id="science" class="section" style="display:none;">
+            <h2 class="section-title">أقسام العلوم الطبيعية</h2>
+            <div class="grid-container">
+                <div class="card science">
+                    <h3>🧪 الكيمياء</h3>
+                    <p>دروس تفاعلية، تجارب افتراضية، ومعادلات كيميائية للصف الرابع.</p>
+                    <a href="#" class="btn">دخول القسم</a>
+                </div>
+                <div class="card science">
+                    <h3>⚡ الفيزياء</h3>
+                    <p>محاكيات للحركة، القوة، والطاقة. فهم القوانين بطريقة عملية.</p>
+                    <a href="#" class="btn">دخول القسم</a>
+                </div>
+                <div class="card science">
+                    <h3>🧬 الأحياء</h3>
+                    <p>نماذج ثلاثية الأبعاد للخلايا، الجسم البشري، والنباتات.</p>
+                    <a href="#" class="btn">دخول القسم</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Section -->
+        <div id="history" class="section" style="display:none;">
+            <h2 class="section-title">جرائم حزب البعث</h2>
+            <div class="grid-container">
+                <div class="card history">
+                    <h3>📜 الوثائق التاريخية</h3>
+                    <p>مجموعة من الوثائق المبسطة والشرح التاريخي للأحداث.</p>
+                    <a href="#" class="btn">قراءة الوثائق</a>
+                </div>
+                <div class="card history">
+                    <h3>🎥 أفلام وثائقية</h3>
+                    <p>مجموعة مختارة من الأفلام التي تشرح السياق التاريخي.</p>
+                    <a href="#" class="btn">مشاهدة</a>
+                </div>
+                <div class="card history">
+                    <h3>📝 اختبارات تاريخية</h3>
+                    <p>اختبر معلوماتك حول الأحداث والشخصيات التاريخية.</p>
+                    <a href="#" class="btn">بدء الاختبار</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Morals Section -->
+        <div id="morals" class="section" style="display:none;">
+            <h2 class="section-title">السلامية والفضيلة</h2>
+            <div class="grid-container">
+                <div class="card morals">
+                    <h3>🕌 قصص من السيرة</h3>
+                    <p>قصص مستفادة من حياة النبي محمد ﷺ والأئمة.</p>
+                    <a href="#" class="btn">اقرأ القصة</a>
+                </div>
+                <div class="card morals">
+                    <h3>🤲 الأذكار</h3>
+                    <p>أذكار الصباح والمساء مع التسجيل الصوتي.</p>
+                    <a href="#" class="btn">استمع</a>
+                </div>
+                <div class="card morals">
+                    <h3>✨ قصص الفضيلة</h3>
+                    <p>قصص قصيرة لتعزيز الانضباط والأخلاق الحميدة.</p>
+                    <a href="#" class="btn">قراءة القصص</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Languages Section -->
+        <div id="languages" class="section" style="display:none;">
+            <h2 class="section-title">اللغات</h2>
+            <div class="grid-container">
+                <div class="card lang">
+                    <h3>🇸🇦 اللغة العربية</h3>
+                    <p>نصوص أدبية، قواعد نحوية، ومفردات جديدة.</p>
+                    <a href="#" class="btn">بدء الدرس</a>
+                </div>
+                <div class="card lang">
+                    <h3>🇬🇧 اللغة الإنجليزية</h3>
+                    <p>تمارين محادثة، نطق صحيح، وقواعد إنجليزية.</p>
+                    <a href="#" class="btn">بدء الدرس</a>
+                </div>
+                <div class="card lang">
+                    <h3>🇮🇶 اللغة الكردية</h3>
+                    <p>دعم كامل للغة مع نصوص وقصص مصورة.</p>
+                    <a href="#" class="btn">بدء الدرس</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tech Section -->
+        <div id="tech" class="section" style="display:none;">
+            <h2 class="section-title">الحاسوب والجيولوجيا</h2>
+            <div class="grid-container">
+                <div class="card">
+                    <h3>💻 الحاسوب</h3>
+                    <p>أساسيات البرمجة (Coding) والأمن السيبراني.</p>
+                    <a href="#" class="btn">تعلم البرمجة</a>
+                </div>
+                <div class="card">
+                    <h3>🌍 الجيولوجيا (الأرضيات)</h3>
+                    <p>دراسات عن تكوين الأرض، الصخور، والموارد الطبيعية.</p>
+                    <a href="#" class="btn">استكشاف الأرض</a>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        function showSection(sectionId) {
+            // Hide all sections
+            const sections = document.querySelectorAll('.section');
+            sections.forEach(section => {
+                section.style.display = 'none';
+            });
+
+            // Show selected section
+            document.getElementById(sectionId).style.display = 'block';
+
+            // Update active button
+            const buttons = document.querySelectorAll('.nav-btn');
+            buttons.forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // Find the button that was clicked (simple logic for demo)
+            event.target.classList.add('active');
+        }
+    </script>
+</body>
+</html>
