@@ -1,180 +1,138 @@
-name: Build WKWebView IPA
+name: build-ipa
 
 on:
   workflow_dispatch:
     inputs:
       app_name:
-        description: "Application name"
-        required: false
-        default: "LordApp"
+        description: "App name"
+        required: true
         type: string
       bundle_id:
-        description: "iOS Bundle Identifier"
-        required: false
-        default: "com.lord.webviewapp"
+        description: "Bundle ID"
+        required: true
         type: string
       site_url:
-        description: "WebView URL"
-        required: false
-        default: ""
+        description: "Website URL"
+        required: true
         type: string
       release_tag:
-        description: "Release tag"
+        description: "Optional release tag"
         required: false
         default: ""
         type: string
 
 permissions:
   contents: write
-  actions: read
 
 jobs:
-  build-ipa:
+  build:
     runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      APP_NAME: ${{ inputs.app_name }}
+      BUNDLE_ID: ${{ inputs.bundle_id }}
+      SITE_URL: ${{ inputs.site_url }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Validate inputs
-        id: validate
+      - name: Write app source
         run: |
-          URL="${{ inputs.site_url }}"
-          if [ -z "$URL" ]; then
-            echo "site_url is required"
-            exit 1
-          fi
-          BUNDLE="${{ inputs.bundle_id }}"
-          if ! echo "$BUNDLE" | grep -Eq '^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+$'; then
-            BUNDLE="com.lord.webviewapp"
-          fi
-          SAFE_NAME=$(echo "${{ inputs.app_name }}" | tr -cd 'A-Za-z0-9_-')
-          if [ -z "$SAFE_NAME" ]; then
-            SAFE_NAME="LordApp"
-          fi
-          echo "bundle=$BUNDLE" >> "$GITHUB_OUTPUT"
-          echo "safe_name=$SAFE_NAME" >> "$GITHUB_OUTPUT"
-
-      - name: Create Xcode WKWebView project
-        run: |
-          PROJ_DIR="$RUNNER_TEMP/LordIPA"
-          BUNDLE="${{ steps.validate.outputs.bundle }}"
-          SAFE_NAME="${{ steps.validate.outputs.safe_name }}"
-          APP_NAME=$(echo "${{ inputs.app_name }}" | sed 's/"/\\"/g')
-          SITE_URL=$(echo "${{ inputs.site_url }}" | sed 's/"/\\"/g')
-
-          mkdir -p "$PROJ_DIR/LordIPA"
-
-          cat <<EOF > "$PROJ_DIR/project.yml"
-          name: LordIPA
-          options:
-            bundleIdPrefix: com.lord
-            deploymentTarget:
-              iOS: "15.0"
-          targets:
-            LordIPA:
-              type: application
-              platform: iOS
-              sources:
-                - path: LordIPA
-              settings:
-                base:
-                  PRODUCT_BUNDLE_IDENTIFIER: "$BUNDLE"
-                  PRODUCT_NAME: "$SAFE_NAME"
-                  INFOPLIST_KEY_CFBundleDisplayName: "$APP_NAME"
-                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
-                  INFOPLIST_KEY_NSAppTransportSecurity:
-                    NSAllowsArbitraryLoads: YES
-                  CODE_SIGN_STYLE: Manual
-                  CODE_SIGNING_ALLOWED: NO
-                  CODE_SIGNING_REQUIRED: NO
-          EOF
-
-          cat <<EOF > "$PROJ_DIR/LordIPA/AppDelegate.swift"
+          mkdir -p src Payload/LordApp.app
+          cat > src/App.swift <<'SWIFT'
           import UIKit
           import WebKit
 
           @main
-          class AppDelegate: UIResponder, UIApplicationDelegate {
-            var window: UIWindow?
+          class AppDelegate: UIResponder, UIApplicationDelegate {}
 
-            func application(
-              _ application: UIApplication,
-              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-            ) -> Bool {
-              let win = UIWindow(frame: UIScreen.main.bounds)
-              let vc = WebViewController()
-              win.rootViewController = vc
-              win.makeKeyAndVisible()
-              self.window = win
-              return true
-            }
-          }
-
-          class WebViewController: UIViewController, WKNavigationDelegate {
-            private var webView: WKWebView!
-            private let targetURL = "$SITE_URL"
-
-            override func viewDidLoad() {
-              super.viewDidLoad()
-              view.backgroundColor = .systemBackground
-
-              let config = WKWebViewConfiguration()
-              config.allowsInlineMediaPlayback = true
-
-              webView = WKWebView(frame: view.bounds, configuration: config)
-              webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-              webView.navigationDelegate = self
-              view.addSubview(webView)
-
-              if let url = URL(string: targetURL) {
-                webView.load(URLRequest(url: url))
+          @objc(SceneDelegate)
+          class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+              var window: UIWindow?
+              func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+                         options: UIScene.ConnectionOptions) {
+                  guard let ws = scene as? UIWindowScene else { return }
+                  let w = UIWindow(windowScene: ws)
+                  w.rootViewController = WebController()
+                  w.makeKeyAndVisible()
+                  window = w
               }
-            }
           }
-          EOF
 
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          cd "$PROJ_DIR"
-          xcodegen generate
+          class WebController: UIViewController {
+              var web: WKWebView!
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+                  let config = WKWebViewConfiguration()
+                  config.allowsInlineMediaPlayback = true
+                  config.mediaTypesRequiringUserActionForPlayback = []
+                  web = WKWebView(frame: view.bounds, configuration: config)
+                  web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                  web.isOpaque = false
+                  web.backgroundColor = .black
+                  view.addSubview(web)
+                  if let s = Bundle.main.object(forInfoDictionaryKey: "SiteURL") as? String,
+                     let url = URL(string: s) {
+                      web.load(URLRequest(url: url))
+                  }
+              }
+              override var prefersStatusBarHidden: Bool { true }
+          }
+          SWIFT
 
-      - name: Build unsigned IPA archive
+      - name: Write Info.plist
         run: |
-          PROJ_DIR="$RUNNER_TEMP/LordIPA"
-          SAFE_NAME="${{ steps.validate.outputs.safe_name }}"
-          OUT_DIR="$RUNNER_TEMP/ipa_out"
-          mkdir -p "$OUT_DIR"
+          python3 <<'PY'
+          import os, plistlib, re
+          bundle = re.sub(r"[^A-Za-z0-9.-]", "", os.environ["BUNDLE_ID"]).strip(".") or "com.lord.app"
+          orientations = ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+                          "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]
+          info = {
+              "CFBundleIdentifier": bundle,
+              "CFBundleName": os.environ["APP_NAME"],
+              "CFBundleDisplayName": os.environ["APP_NAME"],
+              "CFBundleExecutable": "LordApp",
+              "CFBundlePackageType": "APPL",
+              "CFBundleShortVersionString": "1.0",
+              "CFBundleVersion": "1",
+              "CFBundleSupportedPlatforms": ["iPhoneOS"],
+              "DTPlatformName": "iphoneos",
+              "MinimumOSVersion": "14.0",
+              "LSRequiresIPhoneOS": True,
+              "UIDeviceFamily": [1, 2],
+              "UILaunchScreen": {},
+              "UISupportedInterfaceOrientations": orientations,
+              "UISupportedInterfaceOrientations~ipad": orientations,
+              "UIApplicationSceneManifest": {
+                  "UIApplicationSupportsMultipleScenes": False,
+                  "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [
+                      {"UISceneConfigurationName": "Default", "UISceneDelegateClassName": "SceneDelegate"}]},
+              },
+              "SiteURL": os.environ["SITE_URL"],
+          }
+          with open("Payload/LordApp.app/Info.plist", "wb") as f:
+              plistlib.dump(info, f)
+          PY
 
-          xcodebuild \
-            -project "$PROJ_DIR/LordIPA.xcodeproj" \
-            -scheme LordIPA \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath "$PROJ_DIR/LordIPA.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            archive
+      - name: Compile
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -parse-as-library -O \
+            -target arm64-apple-ios14.0 -sdk "$SDK" \
+            src/App.swift -o Payload/LordApp.app/LordApp
 
-          APP_PATH="$PROJ_DIR/LordIPA.xcarchive/Products/Applications/${SAFE_NAME}.app"
-          if [ ! -d "$APP_PATH" ]; then
-            APP_PATH=$(find "$PROJ_DIR/LordIPA.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
-          fi
+      - name: Package IPA
+        run: zip -qr app-unsigned.ipa Payload
 
-          mkdir -p "$PROJ_DIR/Payload"
-          cp -R "$APP_PATH" "$PROJ_DIR/Payload/"
-          cd "$PROJ_DIR"
-          zip -qry "$OUT_DIR/${SAFE_NAME}-unsigned.ipa" Payload
-
-      - name: Upload IPA artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ipa-release
-          path: ${{ runner.temp }}/ipa_out/*.ipa
+          name: ipa
+          path: app-unsigned.ipa
 
-      - name: Publish GitHub Release (if release_tag set)
-        if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release_tag }}
-          files: ${{ runner.temp }}/ipa_out/*.ipa
+      - name: Publish release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" app-unsigned.ipa --repo "$GITHUB_REPOSITORY" --title "$APP_NAME" --notes "Unsigned IPA" \
+            || gh release upload "$RELEASE_TAG" app-unsigned.ipa --repo "$GITHUB_REPOSITORY" --clobber
