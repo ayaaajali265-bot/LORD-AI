@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>محمصة مزاج | قهوة مختصة</title>
+  <style>
+    :root {
+      --coffee: #4b2e22;
+      --cream: #fbf7f0;
+      --accent: #b87842;
+      --text: #2e2925;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: var(--cream);
+      color: var(--text);
+    }
+
+    header {
+      background: var(--coffee);
+      color: white;
+      padding: 18px 7%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .logo { font-size: 1.4rem; font-weight: bold; }
+    nav { display: flex; gap: 20px; }
+    nav a { color: white; text-decoration: none; }
+    .cart-count {
+      background: var(--accent);
+      padding: 7px 12px;
+      border-radius: 20px;
+    }
+
+    .hero {
+      min-height: 390px;
+      padding: 70px 8%;
+      display: grid;
+      align-content: center;
+      background:
+        linear-gradient(90deg, rgba(30,18,12,.82), rgba(30,18,12,.28)),
+        url("https://images.unsplash.com/photo-1445116572660-236099ec97a0?auto=format&fit=crop&w=1600&q=85")
+        center/cover;
+      color: white;
+    }
+
+    .hero h1 { font-size: clamp(2rem, 5vw, 3.7rem); margin: 0 0 12px; }
+    .hero p { font-size: 1.1rem; max-width: 520px; line-height: 1.8; }
+    .button {
+      display: inline-block;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      padding: 12px 20px;
+      font-size: 1rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    main { padding: 45px 7%; }
+    .section-title { text-align: center; margin-bottom: 28px; }
+    .section-title h2 { color: var(--coffee); margin-bottom: 8px; }
+
+    .products {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 22px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 5px 18px #3c241410;
+    }
+
+    .card img { width: 100%; height: 190px; object-fit: cover; }
+    .card-body { padding: 18px; }
+    .card h3 { margin: 0 0 8px; color: var(--coffee); }
+    .card p { color: #6c625c; line-height: 1.6; min-height: 48px; }
+    .price-row { display: flex; justify-content: space-between; align-items: center; }
+    .price { font-weight: bold; color: var(--coffee); }
+
+    .about {
+      margin-top: 50px;
+      padding: 28px;
+      background: #efe5d8;
+      border-radius: 14px;
+      line-height: 1.9;
+    }
+
+    footer {
+      background: var(--coffee);
+      color: white;
+      text-align: center;
+      padding: 22px;
+    }
+
+    @media (max-width: 520px) {
+      header { justify-content: center; }
+      nav { width: 100%; justify-content: center; }
+      .hero { min-height: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">☕ محمصة مزاج</div>
+    <nav aria-label="التنقل الرئيسي">
+      <a href="#products">القهوة</a>
+      <a href="#about">عن المحمصة</a>
+      <a href="#contact">تواصل معنا</a>
+    </nav>
+    <div class="cart-count">السلة: <span id="cart">0</span></div>
+  </header>
+
+  <section class="hero">
+    <h1>قهوتك المفضلة، بطعم يستحق الانتظار</h1>
+    <p>حبوب مختارة بعناية، محمصة يوميًا لتصل إليك طازجة وترافق أجمل لحظاتك.</p>
+    <div><a class="button" href="#products">تسوّق القهوة</a></div>
+  </section>
+
+  <main>
+    <section id="products">
+      <div class="section-title">
+        <h2>اختَر قهوتك</h2>
+        <p>نكهات متنوعة تناسب كل طريقة تحضير</p>
+      </div>
+
+      <div class="products">
+        <article class="card">
+          <img src="https://images.unsplash.com/photo-1559525839-b184a4d698c7?auto=format&fit=crop&w=800&q=80" alt="حبوب قهوة إثيوبية">
+          <div class="card-body">
+            <h3>إثيوبيا — قهوة مختصة</h3>
+            <p>نكهات فاكهية وزهرية، مناسبة للقهوة المقطرة.</p>
+            <div class="price-row">
+              <span class="price">٤٥ ر.س</span>
+              <button class="button" onclick="addToCart('إثيوبيا')">أضف للسلة</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <img src="https://images.unsplash.com/photo-1611854779393-1b2da9d400fe?auto=format&fit=crop&w=800&q=80" alt="حبوب قهوة كولومبية">
+          <div class="card-body">
+            <h3>كولومبيا — تحميص متوسط</h3>
+            <p>توازن غني بين الشوكولاتة والكراميل، لكل الأوقات.</p>
+            <div class="price-row">
+              <span class="price">٤٠ ر.س</span>
+              <button class="button" onclick="addToCart('كولومبيا')">أضف للسلة</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <img src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80" alt="قهوة عربية">
+          <div class="card-body">
+            <h3>خلطة القهوة العربية</h3>
+            <p>خلطة عطرية متوازنة، مع الهيل ولمسة من الزعفران.</p>
+            <div class="price-row">
+              <span class="price">٣٥ ر.س</span>
+              <button class="button" onclick="addToCart('القهوة العربية')">أضف للسلة</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="about" id="about">
+      <h2>من المحمصة إلى فنجانك</h2>
+      <p>نختار حبوبنا من مزارع موثوقة ونحمّصها على دفعات صغيرة للمحافظة على جودتها ونكهتها. اطلب الآن واستمتع بقهوة طازجة تصل إلى باب منزلك.</p>
+    </section>
+  </main>
+
+  <footer id="contact">
+    <p>للطلب والاستفسار: hello@mazaj.coffee | © محمصة مزاج</p>
+  </footer>
+
+  <script>
+    let cartCount = 0;
+
+    function addToCart(product) {
+      cartCount++;
+      document.getElementById("cart").textContent = cartCount;
+      alert(`أُضيف ${product} إلى السلة`);
+    }
+  </script>
+</body>
+</html>
